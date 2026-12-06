@@ -6,6 +6,8 @@ import { formToBirthInfo } from '@/lib/ziwei/share';
 import { generateChart as buildChart } from '@/lib/ziwei/algorithm';
 import type { BirthInfo, ZiweiChart } from '@/lib/ziwei/types';
 import { useTheme } from '@/components/ThemeProvider';
+import { aiFetch, AiError } from '@/lib/ai/client';
+import AiSettings from '@/components/AiSettings';
 
 // ─── AiContent 渲染器（与 InsightPanel 一致）────────────────
 function AiContent({ text, streaming }: { text: string; streaming?: boolean }) {
@@ -64,8 +66,9 @@ export default function HemingPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [question, setQuestion] = useState('');
   const [analysisError, setAnalysisError] = useState(false);
-  // 开源版不含 /api/heming：接口 404 时单独说明，而不是让用户反复重试
-  const [apiMissing, setApiMissing] = useState(false);
+  // 未设置 API Key 时单独说明，而不是让用户反复重试
+  const [keyMissing, setKeyMissing] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const analysisRef = useRef<HTMLDivElement>(null);
 
@@ -108,12 +111,11 @@ export default function HemingPage() {
       setChartA(cA);
       setChartB(cB);
 
-      const res = await fetch('/api/heming', {
+      const res = await aiFetch('/api/heming', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chartA: cA, chartB: cB, question: q ?? undefined }),
       });
-      if (res.status === 404) { setApiMissing(true); throw new Error('api-missing'); }
       if (!res.ok || !res.body) throw new Error();
 
       const reader = res.body.getReader();
@@ -141,7 +143,13 @@ export default function HemingPage() {
       }
       // scroll to analysis
       setTimeout(() => analysisRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
-    } catch {
+    } catch (e) {
+      if (e instanceof AiError) {
+        if (e.code === 'no-key') setKeyMissing(true);
+        setAnalysisError(true);
+        setAnalyzing(false);
+        return;
+      }
       setAnalysisError(true);
     } finally {
       setAnalyzing(false);
@@ -237,6 +245,17 @@ export default function HemingPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: (analysis || analyzing) ? '20px' : '24px' }}>
             <span style={{ color: 'var(--ac)', opacity: 0.6 }}>◉</span>
             <span style={{ fontSize: '11px', letterSpacing: '0.3em', color: 'var(--tx-3)' }}>合盘分析 · HEMING</span>
+            <button
+              onClick={() => setShowSettings(true)}
+              title="AI 解读设置"
+              style={{
+                marginLeft: 'auto', fontSize: '11px', padding: '4px 10px',
+                borderRadius: '999px', border: '1px solid var(--bdr-med)',
+                background: 'transparent', color: 'var(--tx-2)', cursor: 'pointer',
+              }}
+            >
+              ⚙ AI 设置
+            </button>
           </div>
 
           {/* 状态分支 */}
@@ -284,9 +303,21 @@ export default function HemingPage() {
 
           {analysisError && (
             <div style={{ padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--bdr)', background: 'var(--bg-card)', fontSize: '13px', color: 'var(--tx-2)', marginTop: '12px' }}>
-              {apiMissing
-                ? '开源版不含合盘 AI 分析接口（/api/heming），需要你自己实现后才能用。两人的命盘可以分别到「排盘」页（/chart）查看。'
+              {keyMissing
+                ? 'AI 解读需要先设置 API Key：点右上角「AI 设置」，粘贴你的免费模型 Key（只保存在本浏览器），保存后再试。两人的命盘可以分别到「排盘」页（/chart）查看。'
                 : '分析暂时不可用，请重试。'}
+              {keyMissing && (
+                <button
+                  onClick={() => setShowSettings(true)}
+                  style={{
+                    display: 'block', marginTop: '10px', fontSize: '12px', padding: '6px 14px',
+                    borderRadius: '999px', border: '1px solid var(--ac-bdr)',
+                    background: 'transparent', color: 'var(--ac)', cursor: 'pointer',
+                  }}
+                >
+                  去设置 API Key
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -358,6 +389,8 @@ export default function HemingPage() {
           </div>
         )}
       </div>
+
+      <AiSettings open={showSettings} onClose={() => setShowSettings(false)} />
 
       <style>{`
         @media (max-width: 680px) {

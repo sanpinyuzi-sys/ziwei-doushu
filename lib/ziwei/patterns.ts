@@ -15,7 +15,8 @@
  *  - 倪师《天纪》紫微斗数讲义
  */
 
-import 'server-only';
+// fork: 上游的 `import 'server-only'` 已删除——本模块是纯函数（格局判定），
+// 客户端排盘页也要用它；静态导出本来就没有服务端运行时。同步上游时保留此改动。
 import type { ZiweiChart, Palace, Star, SiHua } from './types';
 import { detectDingGui } from './patterns-dinggui';
 import { detectDingFu } from './patterns-dingfu';

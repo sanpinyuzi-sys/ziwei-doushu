@@ -3,6 +3,8 @@ import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { ZiweiChart, Palace } from '@/lib/ziwei/types';
 import type { TimeView } from './TimeNav';
+import { aiFetch, AiError, hasAiSettings } from '@/lib/ai/client';
+import AiSettings from '@/components/AiSettings';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -187,6 +189,7 @@ export default function InsightPanel({ chart, selectedPalace, selectedSiHua }: I
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [activeTopic, setActiveTopic] = useState<string>('overview');
+  const [showSettings, setShowSettings] = useState(false);
   const messagesRef = useRef<Message[]>([]); // always-current copy for closures
   const loadingRef = useRef(false);
   const autoLoaded = useRef(false);
@@ -205,10 +208,17 @@ export default function InsightPanel({ chart, selectedPalace, selectedSiHua }: I
     }
   }, [messages]);
 
-  // Auto-generate 命格总览 on mount
+  // Auto-generate 命格总览 on mount（未设置 Key 时先提示，不发无效请求）
   useEffect(() => {
     if (autoLoaded.current) return;
     autoLoaded.current = true;
+    if (!hasAiSettings()) {
+      setMessages([{
+        role: 'assistant',
+        content: 'AI 解读需要先设置 API Key：点右上角⚙，粘贴你的免费模型 Key（只保存在本浏览器），保存后点「命格」即可生成解读。',
+      }]);
+      return;
+    }
     sendMessage(TOPIC_PROMPTS.overview, true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -276,7 +286,7 @@ ${selectedSiHua.starName}化${selectedSiHua.siHua}落在【${palaceName}】，�
 
   const streamResponse = async (apiMessages: { role: 'user' | 'assistant'; content: string }[]) => {
     try {
-      const res = await fetch('/api/interpret', {
+      const res = await aiFetch('/api/interpret', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chart, messages: apiMessages }),
@@ -311,8 +321,8 @@ ${selectedSiHua.starName}化${selectedSiHua.siHua}落在【${palaceName}】，�
         }
       }
     } catch (e) {
-      const missing = e instanceof Error && e.message === 'api-missing';
-      setMessages(prev => [...prev, { role: 'assistant', content: missing ? '开源版不含 AI 解读接口（/api/interpret），需要你自己实现后才能用，详见 README「快速开始」。排盘本身不需要任何 API Key。' : '解读失败，请稍后重试。' }]);
+      const content = e instanceof AiError ? e.message : '解读失败，请稍后重试。';
+      setMessages(prev => [...prev, { role: 'assistant', content }]);
     } finally {
       setLoading(false);
       loadingRef.current = false;
@@ -350,8 +360,8 @@ ${selectedSiHua.starName}化${selectedSiHua.siHua}落在【${palaceName}】，�
     <div className="flex flex-col h-[min(44rem,80dvh)] min-h-0 min-w-0 rounded-xl overflow-hidden card-glass">
 
       {/* ── Topic buttons ── */}
-      <div className="flex-shrink-0 px-2 pt-2.5 pb-2" style={{ borderBottom: '1px solid var(--t-border)' }}>
-        <div className="grid grid-cols-6 gap-1">
+      <div className="flex-shrink-0 px-2 pt-2.5 pb-2 flex items-center gap-1.5" style={{ borderBottom: '1px solid var(--t-border)' }}>
+        <div className="grid grid-cols-6 gap-1 flex-1">
           {TOPICS.map(t => {
             const isActive = activeTopic === t.key;
             return (
@@ -371,7 +381,17 @@ ${selectedSiHua.starName}化${selectedSiHua.siHua}落在【${palaceName}】，�
             );
           })}
         </div>
+        <button
+          onClick={() => setShowSettings(true)}
+          title="AI 解读设置"
+          disabled={loading}
+          className="px-2 py-1.5 text-[10px] rounded-lg transition-all disabled:opacity-40"
+          style={{ flexShrink: 0, color: 'var(--t-faint)', border: '1px solid var(--t-border)', background: 'transparent' }}
+        >
+          ⚙
+        </button>
       </div>
+      <AiSettings open={showSettings} onClose={() => setShowSettings(false)} />
 
       {/* ── Messages ── */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 min-h-0">

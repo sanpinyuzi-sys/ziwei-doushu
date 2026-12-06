@@ -33,6 +33,10 @@ export const dynamicParams = false;
 export async function generateStaticParams() {
   const routes = getAllKnowledgeRoutes();
   // URL 用拼音 slug 替代中文，避开 Vercel/CDN 中文路由边界问题
+  // [本 fork 补] 静态导出要求至少生成一条路由；开源版 STAR_DB 为空时
+  // 上游本就生成 0 条。补一条占位路由，该页仍走 notFound()，与线上
+  // 行为一致（所有详情页都是 404，因为断语库不开源）。
+  if (routes.length === 0) return [{ star: 'ziwei', topic: 'overview' }];
   return routes.map(r => ({ star: r.slug, topic: r.topic }));
 }
 
